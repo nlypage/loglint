@@ -5,6 +5,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/nlypage/loglint/internal/message"
+	"github.com/nlypage/loglint/internal/patterns"
 	"golang.org/x/tools/go/analysis"
 )
 
@@ -84,7 +85,7 @@ func (sensitiveRule) Name() string {
 }
 
 func (sensitiveRule) Check(msg message.Message) (analysis.Diagnostic, bool) {
-	if hasSensitiveToken(msg.Text) {
+	if msg.Sensitive || patterns.ContainsSensitiveMarker(msg.Text) {
 		return analysis.Diagnostic{
 			Message: "log message may expose sensitive data",
 		}, true

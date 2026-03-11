@@ -1,7 +1,6 @@
 package message
 
 import (
-	"fmt"
 	"go/ast"
 	"go/constant"
 	"go/token"
@@ -10,85 +9,118 @@ import (
 	"strings"
 
 	"github.com/nlypage/loglint/internal/callmatcher"
+	"github.com/nlypage/loglint/internal/patterns"
 	"golang.org/x/tools/go/analysis"
 )
 
 type Message struct {
-	Text string
-	Pos  token.Pos
-	End  token.Pos
+	Text      string
+	Sensitive bool
+	Pos       token.Pos
+	End       token.Pos
 }
 
 func Extract(pass *analysis.Pass, call *callmatcher.Call) (Message, bool) {
-	text, expr, ok := extractText(pass.TypesInfo, call)
+	info, expr, ok := extractInfo(pass.TypesInfo, call)
 	if !ok {
 		return Message{}, false
 	}
 
 	return Message{
-		Text: text,
-		Pos:  expr.Pos(),
-		End:  expr.End(),
+		Text:      info.text,
+		Sensitive: info.sensitive,
+		Pos:       expr.Pos(),
+		End:       expr.End(),
 	}, true
 }
 
-func extractText(info *types.Info, call *callmatcher.Call) (string, ast.Expr, bool) {
+type expressionInfo struct {
+	text      string
+	sensitive bool
+}
+
+func extractInfo(info *types.Info, call *callmatcher.Call) (expressionInfo, ast.Expr, bool) {
 	if len(call.Expr.Args) == 0 {
-		return "", nil, false
+		return expressionInfo{}, nil, false
 	}
 
 	switch call.Kind {
 	case callmatcher.LoggerSlog:
-		text, ok := stringValue(info, call.Expr.Args[0])
-		return text, call.Expr.Args[0], ok
+		msgInfo := inspectExpr(info, call.Expr.Args[0])
+		return msgInfo, call.Expr.Args[0], msgInfo.hasSignal()
 	case callmatcher.LoggerZap:
 		if strings.HasSuffix(call.MethodName, "f") {
-			text, ok := formatStringValue(info, call.Expr.Args[0], call.Expr.Args[1:])
-			return text, call.Expr.Args[0], ok
+			msgInfo := inspectFormatCall(info, call.Expr.Args[0], call.Expr.Args[1:])
+			return msgInfo, call.Expr.Args[0], msgInfo.hasSignal()
 		}
 
-		text, ok := stringValue(info, call.Expr.Args[0])
-		return text, call.Expr.Args[0], ok
+		msgInfo := inspectExpr(info, call.Expr.Args[0])
+		return msgInfo, call.Expr.Args[0], msgInfo.hasSignal()
 	default:
-		return "", nil, false
+		return expressionInfo{}, nil, false
 	}
 }
 
-func formatStringValue(info *types.Info, formatExpr ast.Expr, args []ast.Expr) (string, bool) {
-	format, ok := stringValue(info, formatExpr)
-	if !ok {
-		return "", false
-	}
+func (i expressionInfo) hasSignal() bool {
+	return i.text != "" || i.sensitive
+}
 
-	values := make([]any, 0, len(args))
+func inspectFormatCall(info *types.Info, formatExpr ast.Expr, args []ast.Expr) expressionInfo {
+	msgInfo := inspectExpr(info, formatExpr)
 	for _, arg := range args {
-		value, ok := argumentValue(info, arg)
-		if !ok {
-			return "", false
-		}
-
-		values = append(values, value)
+		msgInfo.sensitive = msgInfo.sensitive || inspectExpr(info, arg).sensitive
 	}
 
-	return fmt.Sprintf(format, values...), true
+	return msgInfo
 }
 
-func argumentValue(info *types.Info, expr ast.Expr) (any, bool) {
-	tv, ok := info.Types[expr]
-	if ok && tv.Value != nil {
-		switch tv.Value.Kind() {
-		case constant.String:
-			return constantStringValue(tv.Value.ExactString())
-		case constant.Int, constant.Float, constant.Bool:
-			return tv.Value.ExactString(), true
+func inspectExpr(info *types.Info, expr ast.Expr) expressionInfo {
+	if text, ok := stringValue(info, expr); ok {
+		return expressionInfo{text: text}
+	}
+
+	switch e := expr.(type) {
+	case *ast.BinaryExpr:
+		if e.Op != token.ADD {
+			return expressionInfo{}
 		}
+
+		left := inspectExpr(info, e.X)
+		right := inspectExpr(info, e.Y)
+
+		return expressionInfo{
+			text:      left.text + right.text,
+			sensitive: left.sensitive || right.sensitive,
+		}
+	case *ast.CallExpr:
+		if isFmtSprintf(info, e) && len(e.Args) > 0 {
+			return inspectFormatCall(info, e.Args[0], e.Args[1:])
+		}
+
+		return expressionInfo{}
+	case *ast.Ident:
+		return expressionInfo{sensitive: patterns.IdentifierLooksSensitive(e.Name)}
+	case *ast.SelectorExpr:
+		return expressionInfo{sensitive: patterns.IdentifierLooksSensitive(e.Sel.Name)}
+	case *ast.ParenExpr:
+		return inspectExpr(info, e.X)
+	default:
+		return expressionInfo{}
+	}
+}
+
+func isFmtSprintf(info *types.Info, call *ast.CallExpr) bool {
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return false
 	}
 
-	if s, ok := stringValue(info, expr); ok {
-		return s, true
+	obj, ok := info.Uses[sel.Sel].(*types.Func)
+	if !ok || obj.Pkg() == nil {
+		return false
 	}
 
-	return nil, false
+	return obj.Pkg().Path() == "fmt" && obj.Name() == "Sprintf"
 }
 
 func stringValue(info *types.Info, expr ast.Expr) (string, bool) {

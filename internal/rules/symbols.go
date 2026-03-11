@@ -1,33 +1,11 @@
 package rules
 
-import "strings"
-
-var sensitiveTokens = []string{
-	"password",
-	"passwd",
-	"token",
-	"secret",
-	"api_key",
-	"apikey",
-	"jwt",
-	"credential",
-	"credentials",
-	"session",
-}
-
-func hasSensitiveToken(text string) bool {
-	lower := strings.ToLower(text)
-	for _, token := range sensitiveTokens {
-		if strings.Contains(lower, token) {
-			return true
-		}
+func hasDisallowedSymbols(text string) bool {
+	if text == "" {
+		return false
 	}
 
-	return false
-}
-
-func hasDisallowedSymbols(text string) bool {
-	if strings.Contains(text, "!!!") || strings.Contains(text, "???") || strings.Contains(text, "...") {
+	if containsRepeatedPunctuation(text) {
 		return true
 	}
 
@@ -40,6 +18,28 @@ func hasDisallowedSymbols(text string) bool {
 		case isDecorativeASCII(r):
 			return true
 		}
+	}
+
+	return false
+}
+
+func containsRepeatedPunctuation(text string) bool {
+	return containsRepeatedRune(text, '!') || containsRepeatedRune(text, '?') || containsRepeatedRune(text, '.')
+}
+
+func containsRepeatedRune(text string, target rune) bool {
+	count := 0
+	for _, r := range text {
+		if r == target {
+			count++
+			if count >= 3 {
+				return true
+			}
+
+			continue
+		}
+
+		count = 0
 	}
 
 	return false
@@ -66,7 +66,7 @@ func isEmojiRune(r rune) bool {
 
 func isDecorativeASCII(r rune) bool {
 	switch r {
-	case '@', '#', '$', '%', '^', '&', '*', '~', '`':
+	case '@', '#', '$', '^', '&', '*', '~', '`':
 		return true
 	default:
 		return false

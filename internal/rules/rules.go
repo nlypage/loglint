@@ -1,6 +1,8 @@
 package rules
 
 import (
+	"strconv"
+	"strings"
 	"unicode"
 	"unicode/utf8"
 
@@ -40,7 +42,8 @@ func (lowercaseRule) Check(msg message.Message) (analysis.Diagnostic, bool) {
 	}
 
 	return analysis.Diagnostic{
-		Message: "log message should start with a lowercase letter",
+		Message:        "log message should start with a lowercase letter",
+		SuggestedFixes: buildReplaceFix(msg, lowerFirstLetter(msg.Text), "Use lowercase log message"),
 	}, true
 }
 
@@ -70,8 +73,11 @@ func (symbolsRule) Name() string {
 
 func (symbolsRule) Check(msg message.Message) (analysis.Diagnostic, bool) {
 	if hasDisallowedSymbols(msg.Text) {
+		fixed := sanitizeSymbols(msg.Text)
+
 		return analysis.Diagnostic{
-			Message: "log message should not contain decorative symbols or emoji",
+			Message:        "log message should not contain decorative symbols or emoji",
+			SuggestedFixes: buildReplaceFix(msg, fixed, "Remove decorative symbols from log message"),
 		}, true
 	}
 
@@ -92,4 +98,87 @@ func (sensitiveRule) Check(msg message.Message) (analysis.Diagnostic, bool) {
 	}
 
 	return analysis.Diagnostic{}, false
+}
+
+func buildReplaceFix(msg message.Message, replacement string, description string) []analysis.SuggestedFix {
+	if msg.Literal == nil || replacement == "" || replacement == msg.Text {
+		return nil
+	}
+
+	return []analysis.SuggestedFix{
+		{
+			Message: description,
+			TextEdits: []analysis.TextEdit{
+				{
+					Pos:     msg.Literal.Pos(),
+					End:     msg.Literal.End(),
+					NewText: []byte(strconv.Quote(replacement)),
+				},
+			},
+		},
+	}
+}
+
+func lowerFirstLetter(text string) string {
+	r, size := utf8.DecodeRuneInString(text)
+	if r == utf8.RuneError && size == 0 {
+		return text
+	}
+
+	return string(unicode.ToLower(r)) + text[size:]
+}
+
+func sanitizeSymbols(text string) string {
+	var b strings.Builder
+	prevSpace := false
+
+	for _, r := range text {
+		switch {
+		case r == '\n' || r == '\r' || r == '\t':
+			if !prevSpace && b.Len() > 0 {
+				b.WriteByte(' ')
+				prevSpace = true
+			}
+		case isEmojiRune(r), isDecorativeASCII(r):
+			continue
+		default:
+			b.WriteRune(r)
+			prevSpace = r == ' '
+		}
+	}
+
+	cleaned := b.String()
+	cleaned = stripRepeatedPunctuation(cleaned, '!')
+	cleaned = stripRepeatedPunctuation(cleaned, '?')
+	cleaned = stripRepeatedPunctuation(cleaned, '.')
+	cleaned = strings.Join(strings.Fields(cleaned), " ")
+
+	return strings.TrimSpace(cleaned)
+}
+
+func stripRepeatedPunctuation(text string, target rune) string {
+	var b strings.Builder
+	run := make([]rune, 0, 4)
+
+	flush := func() {
+		if len(run) > 0 && len(run) < 3 {
+			for _, r := range run {
+				b.WriteRune(r)
+			}
+		}
+		run = run[:0]
+	}
+
+	for _, r := range text {
+		if r == target {
+			run = append(run, r)
+			continue
+		}
+
+		flush()
+		b.WriteRune(r)
+	}
+
+	flush()
+	return b.String()
 }

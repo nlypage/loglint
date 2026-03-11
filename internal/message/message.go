@@ -16,6 +16,7 @@ import (
 type Message struct {
 	Text      string
 	Sensitive bool
+	Literal   *ast.BasicLit
 	Pos       token.Pos
 	End       token.Pos
 }
@@ -29,6 +30,7 @@ func Extract(pass *analysis.Pass, call *callmatcher.Call) (Message, bool) {
 	return Message{
 		Text:      info.text,
 		Sensitive: info.sensitive,
+		Literal:   literalOf(expr),
 		Pos:       expr.Pos(),
 		End:       expr.End(),
 	}, true
@@ -121,6 +123,15 @@ func isFmtSprintf(info *types.Info, call *ast.CallExpr) bool {
 	}
 
 	return obj.Pkg().Path() == "fmt" && obj.Name() == "Sprintf"
+}
+
+func literalOf(expr ast.Expr) *ast.BasicLit {
+	lit, ok := expr.(*ast.BasicLit)
+	if !ok || lit.Kind != token.STRING {
+		return nil
+	}
+
+	return lit
 }
 
 func stringValue(info *types.Info, expr ast.Expr) (string, bool) {

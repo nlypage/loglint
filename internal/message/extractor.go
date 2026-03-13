@@ -19,15 +19,15 @@ type Extracted struct {
 	Expr                ast.Expr
 }
 
-func ExtractFromCall(info *types.Info, call *callmatcher.Call) (Extracted, bool) {
+func ExtractFromCall(info *types.Info, call *callmatcher.Call, matcher patterns.SensitiveMatcher) (Extracted, bool) {
 	msgExpr := primaryMessageExpr(call)
 	if msgExpr == nil {
 		return Extracted{}, false
 	}
 
-	result := inspectExpr(info, msgExpr)
+	result := inspectExpr(info, msgExpr, matcher)
 	if call.Kind == callmatcher.LoggerZap && call.Mode == callmatcher.ModePrintf {
-		result = inspectFormatExpr(info, msgExpr, call.Expr.Args[1:])
+		result = inspectFormatExpr(info, msgExpr, call.Expr.Args[1:], matcher)
 	}
 
 	if !result.hasSignal() {
@@ -59,16 +59,16 @@ func primaryMessageExpr(call *callmatcher.Call) ast.Expr {
 	return call.Expr.Args[0]
 }
 
-func inspectFormatExpr(info *types.Info, formatExpr ast.Expr, args []ast.Expr) inspectResult {
-	result := inspectExpr(info, formatExpr)
+func inspectFormatExpr(info *types.Info, formatExpr ast.Expr, args []ast.Expr, matcher patterns.SensitiveMatcher) inspectResult {
+	result := inspectExpr(info, formatExpr, matcher)
 	for _, arg := range args {
-		result.hasSensitiveOperand = result.hasSensitiveOperand || inspectExpr(info, arg).hasSensitiveOperand
+		result.hasSensitiveOperand = result.hasSensitiveOperand || inspectExpr(info, arg, matcher).hasSensitiveOperand
 	}
 
 	return result
 }
 
-func inspectExpr(info *types.Info, expr ast.Expr) inspectResult {
+func inspectExpr(info *types.Info, expr ast.Expr, matcher patterns.SensitiveMatcher) inspectResult {
 	if text, ok := stringValue(info, expr); ok {
 		return inspectResult{text: text}
 	}
@@ -79,8 +79,8 @@ func inspectExpr(info *types.Info, expr ast.Expr) inspectResult {
 			return inspectResult{}
 		}
 
-		left := inspectExpr(info, e.X)
-		right := inspectExpr(info, e.Y)
+		left := inspectExpr(info, e.X, matcher)
+		right := inspectExpr(info, e.Y, matcher)
 
 		return inspectResult{
 			text:                left.text + right.text,
@@ -88,16 +88,16 @@ func inspectExpr(info *types.Info, expr ast.Expr) inspectResult {
 		}
 	case *ast.CallExpr:
 		if isFmtSprintf(info, e) && len(e.Args) > 0 {
-			return inspectFormatExpr(info, e.Args[0], e.Args[1:])
+			return inspectFormatExpr(info, e.Args[0], e.Args[1:], matcher)
 		}
 
 		return inspectResult{}
 	case *ast.Ident:
-		return inspectResult{hasSensitiveOperand: patterns.IdentifierLooksSensitive(e.Name)}
+		return inspectResult{hasSensitiveOperand: matcher.IdentifierLooksSensitive(e.Name)}
 	case *ast.SelectorExpr:
-		return inspectResult{hasSensitiveOperand: patterns.IdentifierLooksSensitive(e.Sel.Name)}
+		return inspectResult{hasSensitiveOperand: matcher.IdentifierLooksSensitive(e.Sel.Name)}
 	case *ast.ParenExpr:
-		return inspectExpr(info, e.X)
+		return inspectExpr(info, e.X, matcher)
 	default:
 		return inspectResult{}
 	}

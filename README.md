@@ -54,6 +54,14 @@ linters:
       loglint:
         type: module
         description: Log message hygiene checks for slog and zap.
+        settings:
+          lowercase: true
+          english: true
+          symbols: true
+          sensitive: true
+          sensitive-patterns:
+            - private_key
+            - refresh_token
 ```
 
 Build a custom binary:

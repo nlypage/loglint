@@ -5,6 +5,7 @@ import (
 	"go/token"
 
 	"github.com/nlypage/loglint/internal/callmatcher"
+	"github.com/nlypage/loglint/internal/patterns"
 	"golang.org/x/tools/go/analysis"
 )
 
@@ -16,8 +17,8 @@ type Message struct {
 	End                 token.Pos
 }
 
-func Extract(pass *analysis.Pass, call *callmatcher.Call) (Message, bool) {
-	extracted, ok := ExtractFromCall(pass.TypesInfo, call)
+func Extract(pass *analysis.Pass, call *callmatcher.Call, matcher patterns.SensitiveMatcher) (Message, bool) {
+	extracted, ok := ExtractFromCall(pass.TypesInfo, call, matcher)
 	if !ok {
 		return Message{}, false
 	}

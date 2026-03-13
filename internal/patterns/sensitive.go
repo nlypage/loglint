@@ -2,7 +2,54 @@ package patterns
 
 import "strings"
 
-var sensitiveIdentifiers = []string{
+type SensitiveMatcher struct {
+	identifiers []string
+	markers     []string
+}
+
+func NewSensitiveMatcher(extraPatterns []string) SensitiveMatcher {
+	identifiers := append([]string(nil), defaultSensitiveIdentifiers...)
+	markers := append([]string(nil), defaultSensitiveMarkers...)
+
+	for _, pattern := range extraPatterns {
+		normalized := strings.TrimSpace(pattern)
+		if normalized == "" {
+			continue
+		}
+
+		identifiers = append(identifiers, normalized)
+		markers = append(markers, markerVariants(normalized)...)
+	}
+
+	return SensitiveMatcher{
+		identifiers: identifiers,
+		markers:     markers,
+	}
+}
+
+func (m SensitiveMatcher) IdentifierLooksSensitive(name string) bool {
+	normalized := normalizeIdentifier(name)
+	for _, candidate := range m.identifiers {
+		if strings.Contains(normalized, normalizeIdentifier(candidate)) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func (m SensitiveMatcher) ContainsSensitiveMarker(text string) bool {
+	lower := strings.ToLower(text)
+	for _, marker := range m.markers {
+		if strings.Contains(lower, marker) {
+			return true
+		}
+	}
+
+	return false
+}
+
+var defaultSensitiveIdentifiers = []string{
 	"password",
 	"passwd",
 	"token",
@@ -15,7 +62,7 @@ var sensitiveIdentifiers = []string{
 	"session",
 }
 
-var sensitiveMarkers = []string{
+var defaultSensitiveMarkers = []string{
 	"password:",
 	"password =",
 	"password=",
@@ -52,26 +99,14 @@ var sensitiveMarkers = []string{
 	"session=",
 }
 
-func IdentifierLooksSensitive(name string) bool {
-	normalized := normalizeIdentifier(name)
-	for _, candidate := range sensitiveIdentifiers {
-		if strings.Contains(normalized, normalizeIdentifier(candidate)) {
-			return true
-		}
+func markerVariants(pattern string) []string {
+	lower := strings.ToLower(strings.TrimSpace(pattern))
+	return []string{
+		lower + ":",
+		lower + " =",
+		lower + "=",
+		lower + " is",
 	}
-
-	return false
-}
-
-func ContainsSensitiveMarker(text string) bool {
-	lower := strings.ToLower(text)
-	for _, marker := range sensitiveMarkers {
-		if strings.Contains(lower, marker) {
-			return true
-		}
-	}
-
-	return false
 }
 
 func normalizeIdentifier(name string) string {

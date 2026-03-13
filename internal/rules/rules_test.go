@@ -13,8 +13,8 @@ func TestLowercaseRuleSuggestedFix(t *testing.T) {
 
 	rule := lowercaseRule{}
 	msg := message.Message{
-		Text:    "Starting server",
-		Literal: stringLiteral(token.Pos(10), token.Pos(27)),
+		Text:           "Starting server",
+		FixableLiteral: stringLiteral(token.Pos(10), token.Pos(27)),
 	}
 
 	diag, ok := rule.Check(msg)
@@ -36,8 +36,8 @@ func TestSymbolsRuleSuggestedFix(t *testing.T) {
 
 	rule := symbolsRule{}
 	msg := message.Message{
-		Text:    "server started!!! 🚀",
-		Literal: stringLiteral(token.Pos(10), token.Pos(32)),
+		Text:           "server started!!! 🚀",
+		FixableLiteral: stringLiteral(token.Pos(10), token.Pos(32)),
 	}
 
 	diag, ok := rule.Check(msg)

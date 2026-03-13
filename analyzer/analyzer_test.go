@@ -18,5 +18,13 @@ func TestAnalyzer(t *testing.T) {
 	}
 
 	testdata := filepath.Join(filepath.Dir(file), "..", "testdata")
-	analysistest.Run(t, testdata, analyzer.Analyzer, "lowercase", "english", "symbols", "sensitive")
+	analysistest.Run(t, testdata, analyzer.Analyzer,
+		"lowercase",
+		"english",
+		"symbols",
+		"sensitive",
+		"mixed",
+		"structured",
+		"falsepositives",
+	)
 }

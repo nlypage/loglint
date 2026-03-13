@@ -28,6 +28,8 @@ func ExtractFromCall(info *types.Info, call *callmatcher.Call, matcher patterns.
 	result := inspectExpr(info, msgExpr, matcher)
 	if call.Kind == callmatcher.LoggerZap && call.Mode == callmatcher.ModePrintf {
 		result = inspectFormatExpr(info, msgExpr, call.Expr.Args[1:], matcher)
+	} else if len(call.Expr.Args) > 1 {
+		result = mergeInspectResults(result, inspectOperands(info, call.Expr.Args[1:], matcher))
 	}
 
 	if !result.hasSignal() {
@@ -61,11 +63,53 @@ func primaryMessageExpr(call *callmatcher.Call) ast.Expr {
 
 func inspectFormatExpr(info *types.Info, formatExpr ast.Expr, args []ast.Expr, matcher patterns.SensitiveMatcher) inspectResult {
 	result := inspectExpr(info, formatExpr, matcher)
+	return mergeInspectResults(result, inspectOperands(info, args, matcher))
+}
+
+func inspectOperands(info *types.Info, args []ast.Expr, matcher patterns.SensitiveMatcher) inspectResult {
+	result := inspectResult{}
 	for _, arg := range args {
-		result.hasSensitiveOperand = result.hasSensitiveOperand || inspectExpr(info, arg, matcher).hasSensitiveOperand
+		result = mergeInspectResults(result, inspectOperandExpr(info, arg, matcher))
 	}
 
 	return result
+}
+
+func mergeInspectResults(left inspectResult, right inspectResult) inspectResult {
+	return inspectResult{
+		text:                left.text + right.text,
+		hasSensitiveOperand: left.hasSensitiveOperand || right.hasSensitiveOperand,
+	}
+}
+
+func inspectOperandExpr(info *types.Info, expr ast.Expr, matcher patterns.SensitiveMatcher) inspectResult {
+	switch e := expr.(type) {
+	case *ast.CallExpr:
+		result := inspectExpr(info, e, matcher)
+		for _, arg := range e.Args {
+			result = mergeInspectResults(result, inspectOperandExpr(info, arg, matcher))
+		}
+
+		return result
+	case *ast.CompositeLit:
+		result := inspectResult{}
+		for _, elt := range e.Elts {
+			result = mergeInspectResults(result, inspectOperandExpr(info, elt, matcher))
+		}
+
+		return result
+	case *ast.KeyValueExpr:
+		return mergeInspectResults(
+			inspectOperandExpr(info, e.Key, matcher),
+			inspectOperandExpr(info, e.Value, matcher),
+		)
+	case *ast.UnaryExpr:
+		return inspectOperandExpr(info, e.X, matcher)
+	case *ast.BinaryExpr, *ast.Ident, *ast.SelectorExpr, *ast.ParenExpr, *ast.BasicLit:
+		return inspectExpr(info, expr, matcher)
+	default:
+		return inspectResult{}
+	}
 }
 
 func inspectExpr(info *types.Info, expr ast.Expr, matcher patterns.SensitiveMatcher) inspectResult {

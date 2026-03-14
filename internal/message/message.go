@@ -18,16 +18,5 @@ type Message struct {
 }
 
 func Extract(pass *analysis.Pass, call *callmatcher.Call, matcher patterns.SensitiveMatcher) (Message, bool) {
-	extracted, ok := ExtractFromCall(pass.TypesInfo, call, matcher)
-	if !ok {
-		return Message{}, false
-	}
-
-	return Message{
-		Text:                extracted.Text,
-		HasSensitiveOperand: extracted.HasSensitiveOperand,
-		FixableLiteral:      extracted.FixableLiteral,
-		Pos:                 extracted.Expr.Pos(),
-		End:                 extracted.Expr.End(),
-	}, true
+	return ExtractFromCall(pass.TypesInfo, call, matcher)
 }

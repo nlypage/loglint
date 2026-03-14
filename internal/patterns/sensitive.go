@@ -101,11 +101,22 @@ var defaultSensitiveMarkers = []string{
 
 func markerVariants(pattern string) []string {
 	lower := strings.ToLower(strings.TrimSpace(pattern))
+	spaceNormalized := strings.NewReplacer("_", " ", "-", " ").Replace(lower)
+	compact := normalizeIdentifier(lower)
+
 	return []string{
 		lower + ":",
 		lower + " =",
 		lower + "=",
 		lower + " is",
+		spaceNormalized + ":",
+		spaceNormalized + " =",
+		spaceNormalized + "=",
+		spaceNormalized + " is",
+		compact + ":",
+		compact + " =",
+		compact + "=",
+		compact + " is",
 	}
 }
 

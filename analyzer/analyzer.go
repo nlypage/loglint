@@ -11,6 +11,7 @@ import (
 )
 
 const Name = "loglint"
+const URL = "https://github.com/nlypage/loglint"
 
 var Analyzer = New(Settings{})
 
@@ -22,6 +23,7 @@ func New(settings Settings) *analysis.Analyzer {
 	return &analysis.Analyzer{
 		Name: Name,
 		Doc:  "reports log messages that violate formatting and safety rules",
+		URL:  URL,
 		Run: func(pass *analysis.Pass) (any, error) {
 			for _, file := range pass.Files {
 				callmatcher.InspectFile(pass, file, func(call *callmatcher.Call) {
@@ -38,6 +40,7 @@ func New(settings Settings) *analysis.Analyzer {
 
 						diag.Pos = msg.Pos
 						diag.End = msg.End
+						diag.Category = "loglint/" + rule.Name()
 						diag.Message = fmt.Sprintf("%s: %s", rule.Name(), diag.Message)
 						pass.Report(diag)
 					}

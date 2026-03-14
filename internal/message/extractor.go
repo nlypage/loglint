@@ -12,17 +12,10 @@ import (
 	"github.com/nlypage/loglint/internal/patterns"
 )
 
-type Extracted struct {
-	Text                string
-	HasSensitiveOperand bool
-	FixableLiteral      *ast.BasicLit
-	Expr                ast.Expr
-}
-
-func ExtractFromCall(info *types.Info, call *callmatcher.Call, matcher patterns.SensitiveMatcher) (Extracted, bool) {
+func ExtractFromCall(info *types.Info, call *callmatcher.Call, matcher patterns.SensitiveMatcher) (Message, bool) {
 	msgExpr := primaryMessageExpr(call)
 	if msgExpr == nil {
-		return Extracted{}, false
+		return Message{}, false
 	}
 
 	result := inspectExpr(info, msgExpr, matcher)
@@ -33,14 +26,23 @@ func ExtractFromCall(info *types.Info, call *callmatcher.Call, matcher patterns.
 	}
 
 	if !result.hasSignal() {
-		return Extracted{}, false
+		return Message{}, false
 	}
 
-	return Extracted{
+	reportPos := msgExpr.Pos()
+	reportEnd := msgExpr.End()
+	fixableLiteral := stringLiteral(msgExpr)
+	if fixableLiteral != nil {
+		reportPos = fixableLiteral.Pos()
+		reportEnd = fixableLiteral.End()
+	}
+
+	return Message{
 		Text:                result.text,
 		HasSensitiveOperand: result.hasSensitiveOperand,
-		FixableLiteral:      stringLiteral(msgExpr),
-		Expr:                msgExpr,
+		FixableLiteral:      fixableLiteral,
+		Pos:                 reportPos,
+		End:                 reportEnd,
 	}, true
 }
 
@@ -83,6 +85,13 @@ func mergeInspectResults(left inspectResult, right inspectResult) inspectResult 
 }
 
 func inspectOperandExpr(info *types.Info, expr ast.Expr, matcher patterns.SensitiveMatcher) inspectResult {
+	if text, ok := stringValue(info, expr); ok {
+		return inspectResult{
+			text:                text,
+			hasSensitiveOperand: matcher.IdentifierLooksSensitive(text),
+		}
+	}
+
 	switch e := expr.(type) {
 	case *ast.CallExpr:
 		result := inspectExpr(info, e, matcher)
@@ -105,7 +114,7 @@ func inspectOperandExpr(info *types.Info, expr ast.Expr, matcher patterns.Sensit
 		)
 	case *ast.UnaryExpr:
 		return inspectOperandExpr(info, e.X, matcher)
-	case *ast.BinaryExpr, *ast.Ident, *ast.SelectorExpr, *ast.ParenExpr, *ast.BasicLit:
+	case *ast.BinaryExpr, *ast.Ident, *ast.SelectorExpr, *ast.ParenExpr:
 		return inspectExpr(info, expr, matcher)
 	default:
 		return inspectResult{}

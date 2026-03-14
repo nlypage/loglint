@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/nlypage/loglint/internal/message"
+	"github.com/nlypage/loglint/internal/patterns"
 )
 
 func TestLowercaseRuleSuggestedFix(t *testing.T) {
@@ -57,7 +58,7 @@ func TestSymbolsRuleSuggestedFix(t *testing.T) {
 func TestSensitiveRuleDoesNotFlagSafeStatusMessage(t *testing.T) {
 	t.Parallel()
 
-	rule := sensitiveRule{}
+	rule := sensitiveRule{matcher: patterns.NewSensitiveMatcher(nil)}
 	msg := message.Message{
 		Text: "token validated",
 	}

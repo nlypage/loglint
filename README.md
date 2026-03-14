@@ -7,12 +7,20 @@
 - Log messages should start with a lowercase letter.
 - Log messages should contain English text only.
 - Log messages should not contain decorative symbols, repeated punctuation, or emoji.
-- Log messages should not contain potentially sensitive terms.
+- Log messages should not expose potentially sensitive data through message text, formatting, or structured fields.
 
 ## Supported loggers
 
 - `log/slog`
 - `go.uber.org/zap`
+
+## Supported patterns
+
+- plain string messages
+- string concatenation
+- `fmt.Sprintf(...)` inside log calls
+- `zap.SugaredLogger` printf-style methods
+- structured fields for `slog`, `zap.Logger`, and `zap.SugaredLogger`
 
 ## Local run
 
@@ -33,7 +41,9 @@ This repository exposes a module plugin entrypoint in `plugin/golangci`.
 Example `.custom-gcl.yml`:
 
 ```yaml
-version: v2.8.0
+version: v2.11.3
+name: custom-gcl
+destination: .
 plugins:
   - module: github.com/nlypage/loglint
     import: github.com/nlypage/loglint/plugin/golangci
@@ -70,3 +80,18 @@ Build a custom binary:
 golangci-lint custom
 ./custom-gcl run ./...
 ```
+
+## Configuration
+
+Supported plugin settings:
+
+- `lowercase`
+- `english`
+- `symbols`
+- `sensitive`
+- `sensitive-patterns`
+
+## Notes
+
+- Suggested fixes are provided only for safe cases such as lowercase-first-letter and noisy-symbol cleanup.
+- Dynamic messages are checked when the analyzer can extract enough static signal to make a reliable decision.

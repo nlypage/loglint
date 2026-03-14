@@ -34,6 +34,14 @@ go run ./cmd/loglint ./...
 go test ./...
 ```
 
+## Project linting
+
+The repository also includes a local `.golangci.yml` for linting the `loglint` codebase itself:
+
+```bash
+golangci-lint run
+```
+
 ## golangci-lint
 
 This repository exposes a module plugin entrypoint in `plugin/golangci`.

@@ -34,6 +34,27 @@ go run ./cmd/loglint ./...
 go test ./...
 ```
 
+## Real project smoke runs
+
+The repository includes a helper script for running `loglint` against real open-source Go projects that use `slog` or `zap`:
+
+```bash
+scripts/run-real-projects.sh
+```
+
+Default targets:
+
+- `https://github.com/veqryn/slog-context.git`
+- `https://github.com/blacktop/go-macho.git`
+
+The default set includes one repository with known findings and one clean baseline repository.
+
+Run against a custom repository list:
+
+```bash
+scripts/run-real-projects.sh https://github.com/blacktop/go-macho.git
+```
+
 ## Project linting
 
 The repository also includes a local `.golangci.yml` for linting the `loglint` codebase itself:
